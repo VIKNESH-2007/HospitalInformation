@@ -5,3 +5,12 @@ export const registerUser = (data) =>
 
 export const loginUser = (data) =>
   api.post("/auth/login", data);
+
+export const getStaffRequests = () =>
+  api.get("/auth/staff-requests");
+
+export const approveStaffRequest = (id) =>
+  api.post(`/auth/staff-requests/${id}/approve`);
+
+export const declineStaffRequest = (id) =>
+  api.post(`/auth/staff-requests/${id}/decline`);

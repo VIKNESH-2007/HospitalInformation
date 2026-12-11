@@ -1,9 +1,16 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { getDashboardStats } from "../services/dashboardService";
 import { addPatient } from "../services/PatientService";
+import {
+  getStaffRequests,
+  approveStaffRequest,
+  declineStaffRequest
+} from "../services/AuthServices";
 import "./Dashboard.css";
 
 function Dashboard() {
+  const navigate = useNavigate();
   const [stats, setStats] = useState({
     totalPatients: 0,
     totalDoctors: 0,
@@ -16,6 +23,8 @@ function Dashboard() {
   });
 
   const [loading, setLoading] = useState(true);
+  const [staffRequests, setStaffRequests] = useState([]);
+  const [requestBannerMsg, setRequestBannerMsg] = useState("");
 
   const [beds, setBeds] = useState(() => {
     const saved = localStorage.getItem("hims_mock_beds");
@@ -227,7 +236,10 @@ function Dashboard() {
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+    if (userRole === "admin") {
+      loadStaffRequests();
+    }
+  }, [userRole]);
 
   const loadDashboard = async () => {
     try {
@@ -241,6 +253,45 @@ function Dashboard() {
       setLoading(false);
     }
   };
+
+  const loadStaffRequests = async () => {
+    try {
+      const res = await getStaffRequests();
+      if (res.data) {
+        setStaffRequests(res.data);
+      }
+    } catch (err) {
+      console.error("Failed to load staff login requests:", err);
+    }
+  };
+
+  const handleApproveStaff = async (req) => {
+    try {
+      const res = await approveStaffRequest(req.id);
+      setRequestBannerMsg(res?.data?.message || `Accepted ${req.fullName || req.username}.`);
+      await loadStaffRequests();
+      await loadDashboard();
+    } catch (err) {
+      console.error("Failed to approve staff:", err);
+      alert("Failed to approve staff request.");
+    }
+  };
+
+  const handleDeclineStaff = async (req) => {
+    if (!window.confirm(`Decline login request for "${req.fullName || req.username}"? They will not be able to log in.`)) {
+      return;
+    }
+    try {
+      const res = await declineStaffRequest(req.id);
+      setRequestBannerMsg(res?.data?.message || `Declined ${req.fullName || req.username}.`);
+      await loadStaffRequests();
+    } catch (err) {
+      console.error("Failed to decline staff:", err);
+      alert("Failed to decline staff request.");
+    }
+  };
+
+  const pendingStaffRequests = staffRequests.filter(r => r.approvalStatus === "Pending");
 
   // Reusable SVG Circular Progress ring helper
   const CircularProgress = ({ percent, color, label }) => {
@@ -295,6 +346,80 @@ function Dashboard() {
           <span className="live-text">Live Sync</span>
         </div>
       </div>
+
+      {/* Admin Only: New Staff Login Approval Requests Panel */}
+      {userRole === "admin" && (
+        <div className="admin-staff-requests-card">
+          <div className="admin-req-header">
+            <div>
+              <h3>
+                🛡️ Staff Login Approval Requests
+                {pendingStaffRequests.length > 0 && (
+                  <span className="pending-count-pill">{pendingStaffRequests.length} Pending</span>
+                )}
+              </h3>
+              <p>Review newly registered hospital staff accounts. Staff can only log in after you accept their request.</p>
+            </div>
+            <button type="button" className="view-all-req-btn" onClick={() => navigate("/staff")}>
+              Open Full Staff Manager &rarr;
+            </button>
+          </div>
+
+          {requestBannerMsg && (
+            <div className="admin-req-toast">
+              <span>✅ {requestBannerMsg}</span>
+              <button type="button" onClick={() => setRequestBannerMsg("")}>✕</button>
+            </div>
+          )}
+
+          {pendingStaffRequests.length === 0 ? (
+            <div className="admin-req-empty">
+              ✓ No pending staff login requests right now.
+            </div>
+          ) : (
+            <div className="admin-req-list">
+              {pendingStaffRequests.map((req) => (
+                <div key={req.id} className="admin-req-item">
+                  <div className="admin-req-info">
+                    <div className="req-name-row">
+                      <strong>{req.fullName || req.username}</strong>
+                      <span className="req-dept-pill">{req.department || "General Medicine"}</span>
+                      <span className="req-status-pill">Pending Approval</span>
+                    </div>
+                    <div className="req-meta">
+                      <span>👤 @{req.username}</span>
+                      <span>•</span>
+                      <span>✉️ {req.email || "No email"}</span>
+                      {req.phone && (
+                        <>
+                          <span>•</span>
+                          <span>📞 {req.phone}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  <div className="admin-req-actions">
+                    <button
+                      type="button"
+                      className="admin-accept-btn"
+                      onClick={() => handleApproveStaff(req)}
+                    >
+                      ✓ Accept
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-decline-btn"
+                      onClick={() => handleDeclineStaff(req)}
+                    >
+                      ✕ Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="dashboard-grid">
         {/* Core Stats */}

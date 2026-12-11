@@ -175,6 +175,30 @@ using (var scope = app.Services.CreateScope())
            OR Department IS NULL 
            OR Phone IS NULL;"); } catch {}
 
+    // Self-healing database schema migrations for Users columns
+    try { context.Database.ExecuteSqlRaw("ALTER TABLE Users ADD COLUMN Phone VARCHAR(50) NULL;"); } catch {}
+    try { context.Database.ExecuteSqlRaw("ALTER TABLE Users ADD COLUMN Department VARCHAR(150) NULL;"); } catch {}
+    try { context.Database.ExecuteSqlRaw("ALTER TABLE Users ADD COLUMN ApprovalStatus VARCHAR(50) NULL;"); } catch {}
+    try { context.Database.ExecuteSqlRaw("ALTER TABLE Users ADD COLUMN CreatedDate DATETIME NOT NULL DEFAULT '2026-01-01';"); } catch {}
+
+    // Data-repair healing migrations for Users table (existing users stay Approved)
+    try { context.Database.ExecuteSqlRaw(@"
+        UPDATE Users SET 
+            FullName = COALESCE(FullName, ''),
+            Email = COALESCE(Email, ''),
+            Username = COALESCE(Username, ''),
+            Password = COALESCE(Password, ''),
+            Role = COALESCE(Role, 'User'),
+            Phone = COALESCE(Phone, ''),
+            Department = COALESCE(Department, ''),
+            ApprovalStatus = COALESCE(NULLIF(ApprovalStatus, ''), 'Approved')
+        WHERE FullName IS NULL 
+           OR Email IS NULL 
+           OR Phone IS NULL 
+           OR Department IS NULL 
+           OR ApprovalStatus IS NULL 
+           OR ApprovalStatus = '';"); } catch {}
+
     // Seed Demo Users if they do not exist
     if (!context.Users.Any())
     {

@@ -1,12 +1,31 @@
-import React from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useLanguage } from "../context/LanguageContext";
+import { getStaffRequests } from "../services/AuthServices";
 import "./Navbar.css";
 
 function Navbar() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { language, changeLanguage, t } = useLanguage();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const isAdmin = (user.role || "").toLowerCase() === "admin";
+  const [pendingCount, setPendingCount] = useState(0);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let isMounted = true;
+    getStaffRequests()
+      .then((res) => {
+        if (isMounted && Array.isArray(res.data)) {
+          setPendingCount(res.data.filter((r) => r.approvalStatus === "Pending").length);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      isMounted = false;
+    };
+  }, [isAdmin, location.pathname]);
 
   const handleLogout = () => {
     localStorage.removeItem("user");
@@ -39,7 +58,31 @@ function Navbar() {
           <option value="te">తెలుగు (Telugu)</option>
           <option value="kn">ಕನ್ನಡ (Kannada)</option>
         </select>
-        <span>🔔</span>
+        <span
+          onClick={() => isAdmin && navigate("/staff")}
+          title={isAdmin ? `${pendingCount} pending staff login request(s)` : "Notifications"}
+          style={{ position: "relative", cursor: isAdmin ? "pointer" : "default", display: "inline-flex", alignItems: "center" }}
+        >
+          🔔
+          {isAdmin && pendingCount > 0 && (
+            <span
+              style={{
+                position: "absolute",
+                top: "-6px",
+                right: "-8px",
+                background: "#ef4444",
+                color: "#ffffff",
+                fontSize: "10px",
+                fontWeight: "800",
+                borderRadius: "999px",
+                padding: "1px 5px",
+                lineHeight: "1.2"
+              }}
+            >
+              {pendingCount}
+            </span>
+          )}
+        </span>
         <span className="user-profile-tag">👤 {user.username || "Guest"} ({user.role || "User"})</span>
         <button onClick={handleLogout} className="logout-btn">{t("logout")}</button>
       </div>

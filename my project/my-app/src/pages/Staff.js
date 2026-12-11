@@ -7,10 +7,20 @@ import {
   addStaff, 
   deleteStaff 
 } from "../services/StaffService";
+import {
+  getStaffRequests,
+  approveStaffRequest,
+  declineStaffRequest
+} from "../services/AuthServices";
 
 function Staff() {
   const [staff, setStaff] = useState([]);
   const [loading, setLoading] = useState(false);
+
+  const [staffRequests, setStaffRequests] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [requestFilter, setRequestFilter] = useState("All");
+  const [requestActionMsg, setRequestActionMsg] = useState("");
 
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [showModal, setShowModal] = useState(false);
@@ -25,6 +35,7 @@ function Staff() {
 
   useEffect(() => {
     loadStaffList();
+    loadStaffRequests();
   }, []);
 
   const loadStaffList = async () => {
@@ -38,6 +49,46 @@ function Staff() {
       console.error("Failed to load staff list from backend database:", e);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadStaffRequests = async () => {
+    setRequestsLoading(true);
+    try {
+      const response = await getStaffRequests();
+      if (response.data) {
+        setStaffRequests(response.data);
+      }
+    } catch (e) {
+      console.error("Failed to load staff login requests:", e);
+    } finally {
+      setRequestsLoading(false);
+    }
+  };
+
+  const handleApproveRequest = async (req) => {
+    try {
+      const response = await approveStaffRequest(req.id);
+      setRequestActionMsg(response?.data?.message || `Approved ${req.fullName || req.username}.`);
+      await loadStaffRequests();
+      await loadStaffList();
+    } catch (e) {
+      console.error("Failed to approve staff request:", e);
+      alert("Error approving staff request.");
+    }
+  };
+
+  const handleDeclineRequest = async (req) => {
+    if (!window.confirm(`Decline login request for "${req.fullName || req.username}"? They will not be able to log in.`)) {
+      return;
+    }
+    try {
+      const response = await declineStaffRequest(req.id);
+      setRequestActionMsg(response?.data?.message || `Declined ${req.fullName || req.username}.`);
+      await loadStaffRequests();
+    } catch (e) {
+      console.error("Failed to decline staff request:", e);
+      alert("Error declining staff request.");
     }
   };
 
@@ -106,6 +157,11 @@ function Staff() {
         .includes(search.toLowerCase())
   );
 
+  const pendingRequestsCount = staffRequests.filter(r => r.approvalStatus === "Pending").length;
+  const filteredRequests = staffRequests.filter((req) =>
+    requestFilter === "All" ? true : req.approvalStatus === requestFilter
+  );
+
   return (
     <div className="staff-page">
 
@@ -124,6 +180,11 @@ function Staff() {
           </div>
 
           <div className="stat-card">
+            <h2>{pendingRequestsCount}</h2>
+            <p>Pending Login Requests</p>
+          </div>
+
+          <div className="stat-card">
             <h2>{staff.filter(s => (s.role || "").toLowerCase().includes("nurse")).length}</h2>
             <p>Nurses</p>
           </div>
@@ -132,6 +193,103 @@ function Staff() {
             <h2>{staff.filter(s => (s.role || "").toLowerCase().includes("tech")).length}</h2>
             <p>Technicians</p>
           </div>
+        </div>
+
+        {/* Staff Login Approval Requests Section */}
+        <div className="staff-requests-section">
+          <div className="staff-requests-header">
+            <div>
+              <h2>🛡️ New Staff Login Requests</h2>
+              <p>Accept or decline login requests submitted by newly joining staff members.</p>
+            </div>
+            <div className="request-filter-tabs">
+              {["All", "Pending", "Approved", "Declined"].map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  className={`request-tab-btn ${requestFilter === tab ? "active" : ""}`}
+                  onClick={() => setRequestFilter(tab)}
+                >
+                  {tab}
+                  {tab === "Pending" && pendingRequestsCount > 0 ? ` (${pendingRequestsCount})` : ""}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {requestActionMsg && (
+            <div className="request-feedback-banner">
+              <span>✅ {requestActionMsg}</span>
+              <button type="button" onClick={() => setRequestActionMsg("")}>✕</button>
+            </div>
+          )}
+
+          {requestsLoading ? (
+            <div className="table-loading">Loading staff login requests...</div>
+          ) : (
+            <div className="staff-table-container" style={{ marginBottom: "40px" }}>
+              <table className="staff-table">
+                <thead>
+                  <tr>
+                    <th>Full Name</th>
+                    <th>Username</th>
+                    <th>Department</th>
+                    <th>Email / Phone</th>
+                    <th>Status</th>
+                    <th>Admin Decision</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRequests.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="no-records-cell">
+                        No {requestFilter === "All" ? "" : requestFilter.toLowerCase()} staff login requests found.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredRequests.map((req) => (
+                      <tr key={req.id}>
+                        <td><strong>{req.fullName || req.username}</strong></td>
+                        <td>{req.username}</td>
+                        <td>{req.department || "General Medicine"}</td>
+                        <td>
+                          <div>{req.email || "-"}</div>
+                          <small style={{ opacity: 0.8 }}>{req.phone || ""}</small>
+                        </td>
+                        <td>
+                          <span className={`approval-badge ${(req.approvalStatus || "Pending").toLowerCase()}`}>
+                            {req.approvalStatus || "Pending"}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="approval-actions">
+                            {req.approvalStatus !== "Approved" && (
+                              <button
+                                type="button"
+                                className="approve-req-btn"
+                                onClick={() => handleApproveRequest(req)}
+                              >
+                                ✓ Accept
+                              </button>
+                            )}
+                            {req.approvalStatus !== "Declined" && (
+                              <button
+                                type="button"
+                                className="decline-req-btn"
+                                onClick={() => handleDeclineRequest(req)}
+                              >
+                                ✕ Decline
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         <div className="staff-actions">

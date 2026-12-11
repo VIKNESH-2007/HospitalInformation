@@ -182,6 +182,12 @@ function StaffLogin() {
 
 
             <div className="login-footer">
+              <p style={{ marginBottom: "10px" }}>
+                New staff joining?{" "}
+                <Link to="/register?role=Staff" className="register-link">
+                  Create Staff Login Request
+                </Link>
+              </p>
               <div className="alternate-login-links">
                 <Link to="/login" className="alt-link">
                   Patient Portal

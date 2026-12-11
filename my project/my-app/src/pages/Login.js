@@ -28,6 +28,10 @@ function Login() {
   const { language, changeLanguage, t } = useLanguage();
 
   const [selectedRole, setSelectedRole] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const queryRole = (params.get("role") || "").toLowerCase();
+    if (queryRole === "admin") return "Admin";
+    if (queryRole === "staff") return "Staff";
     const path = window.location.pathname.toLowerCase();
     if (path.includes("admin")) return "Admin";
     if (path.includes("staff")) return "Staff";
@@ -305,9 +309,12 @@ function Login() {
 
             <div className="login-footer">
               <p>
-                {t("newUserRegistration")}{" "}
-                <Link to="/register" className="register-link">
-                  {t("createAccount")}
+                {selectedRole === "Staff" ? "New staff joining? " : `${t("newUserRegistration")} `}
+                <Link
+                  to={selectedRole === "Staff" ? "/register?role=Staff" : "/register"}
+                  className="register-link"
+                >
+                  {selectedRole === "Staff" ? "Create Staff Login Request" : t("createAccount")}
                 </Link>
               </p>
             </div>

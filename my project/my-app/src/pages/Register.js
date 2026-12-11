@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import "./Register.css";
 import { registerUser } from "../services/AuthServices";
 
 function Register() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const initialRole = (searchParams.get("role") || "").toLowerCase() === "staff" ? "Staff" : "User";
 
   const [user, setUser] = useState({
     fullName: "",
@@ -13,7 +15,8 @@ function Register() {
     phone: "",
     password: "",
     confirmPassword: "",
-    role: "User"
+    role: initialRole,
+    department: "General Medicine"
   });
 
   const [showPassword, setShowPassword] = useState(false);
@@ -65,12 +68,23 @@ function Register() {
       // Prepare payload - note: we exclude confirmPassword before sending to API
       const { confirmPassword, ...payload } = user;
       
-      await registerUser(payload);
-      
-      setSuccessMsg("Registration successful! Redirecting to login page...");
-      setTimeout(() => {
-        navigate("/login");
-      }, 2000);
+      const response = await registerUser(payload);
+      const isPending = response?.data?.approvalStatus === "Pending" || user.role === "Staff";
+
+      if (isPending) {
+        setSuccessMsg(
+          response?.data?.message ||
+          "Staff registration request sent to Admin! You can log in once the Admin accepts your request."
+        );
+        setTimeout(() => {
+          navigate("/login?role=Staff");
+        }, 2800);
+      } else {
+        setSuccessMsg("Registration successful! Redirecting to login page...");
+        setTimeout(() => {
+          navigate("/login");
+        }, 2000);
+      }
       
     } catch (error) {
       console.error("Registration failed:", error);
@@ -119,7 +133,11 @@ function Register() {
           <div className="register-card">
             <div className="register-header">
               <h1>Create Account</h1>
-              <p>Register as a new hospital staff member</p>
+              <p>
+                {user.role === "Staff"
+                  ? "New Staff Joining Request (Requires Admin Approval)"
+                  : "Register for your NovaCare Patient Portal account"}
+              </p>
             </div>
 
             {errorMsg && (
@@ -223,6 +241,62 @@ function Register() {
                 }}>Account Type</label>
               </div>
 
+              {user.role === "Staff" && (
+                <>
+                  <div className="input-group select-group">
+                    <select
+                      name="department"
+                      id="department"
+                      required
+                      value={user.department}
+                      onChange={handleChange}
+                      style={{
+                        width: "100%",
+                        padding: "16px 14px 12px",
+                        fontSize: "15px",
+                        border: "1.5px solid var(--border-color)",
+                        borderRadius: "12px",
+                        outline: "none",
+                        background: "transparent",
+                        color: "var(--text-light)",
+                        transition: "all 0.2s ease"
+                      }}
+                    >
+                      <option value="General Medicine" style={{ background: "#0f172a", color: "#f8fafc" }}>General Medicine</option>
+                      <option value="Cardiology" style={{ background: "#0f172a", color: "#f8fafc" }}>Cardiology</option>
+                      <option value="Neurology" style={{ background: "#0f172a", color: "#f8fafc" }}>Neurology</option>
+                      <option value="Orthopedics" style={{ background: "#0f172a", color: "#f8fafc" }}>Orthopedics</option>
+                      <option value="Nursing" style={{ background: "#0f172a", color: "#f8fafc" }}>Nursing</option>
+                      <option value="Pharmacy" style={{ background: "#0f172a", color: "#f8fafc" }}>Pharmacy</option>
+                      <option value="Laboratory" style={{ background: "#0f172a", color: "#f8fafc" }}>Laboratory</option>
+                      <option value="Reception" style={{ background: "#0f172a", color: "#f8fafc" }}>Reception / Front Desk</option>
+                    </select>
+                    <label htmlFor="department" style={{
+                      position: "absolute",
+                      left: "14px",
+                      top: "0px",
+                      fontSize: "12px",
+                      color: "var(--primary-color)",
+                      fontWeight: "600",
+                      background: "#0f172a",
+                      padding: "0 4px"
+                    }}>Department</label>
+                  </div>
+
+                  <div style={{
+                    background: "rgba(245, 158, 11, 0.12)",
+                    border: "1px solid rgba(245, 158, 11, 0.35)",
+                    color: "#fcd34d",
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    fontSize: "13px",
+                    lineHeight: "1.45"
+                  }}>
+                    ⏳ <strong>Admin Approval Required:</strong> Your login request will be sent to the Admin dashboard. You can sign in only after the Admin accepts your request.
+                  </div>
+                </>
+              )}
+
               <div className="input-group password-group">
                 <input
                   type={showPassword ? "text" : "password"}
@@ -290,14 +364,16 @@ function Register() {
                 className="register-btn"
                 disabled={isLoading}
               >
-                {isLoading ? "Creating account..." : "Sign Up"}
+                {isLoading
+                  ? (user.role === "Staff" ? "Submitting Request..." : "Creating account...")
+                  : (user.role === "Staff" ? "Submit Staff Login Request" : "Sign Up")}
               </button>
             </form>
 
             <div className="register-footer">
               <p>
                 Already have an account?{" "}
-                <Link to="/login" className="login-link">
+                <Link to={user.role === "Staff" ? "/login?role=Staff" : "/login"} className="login-link">
                   Sign in instead
                 </Link>
               </p>

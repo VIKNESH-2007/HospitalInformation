@@ -1,4 +1,6 @@
-﻿namespace HospitalAPI.Models
+using System;
+
+namespace HospitalAPI.Models
 {
     public class User
     {
@@ -13,5 +15,13 @@
         public string Password { get; set; } = "";
 
         public string Role { get; set; } = "User";
+
+        public string Phone { get; set; } = "";
+
+        public string Department { get; set; } = "";
+
+        public string ApprovalStatus { get; set; } = "Approved"; // Pending, Approved, Declined
+
+        public DateTime CreatedDate { get; set; } = DateTime.Now;
     }
 }
